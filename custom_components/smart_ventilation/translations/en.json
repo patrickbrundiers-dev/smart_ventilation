@@ -25,6 +25,7 @@
             "data": {
               "name": "Room name",
               "window": "Window contacts",
+              "passage_doors": "Passage doors (optional)",
               "volume": "Room volume",
               "window_direction": "Window orientation",
               "room_type": "Room type",
@@ -33,6 +34,7 @@
             "data_description": {
               "name": "Used in notifications and as device name, e.g. “Bedroom”.",
               "window": "One or more contacts. Two or more open at the same time are detected as cross ventilation and learned separately.",
+              "passage_doors": "Contacts from the list above that are mostly opened to walk through, e.g. a balcony door. If only these are open, it counts as ventilation only after 5 minutes; only then is the heating lowered and learned from.",
               "volume": "Floor area × ceiling height, e.g. 16 m² × 2.5 m = 40 m³. Used for heat loss and costs.",
               "window_direction": "Direction the window faces: 0° north, 90° east, 180° south, 270° west.",
               "room_type": "Just a suggestion: pre-fills the daily humidity target when setting up the room, unless you change it yourself.",
@@ -267,6 +269,7 @@
             "description": "How large is the room, which windows belong to it, and how well is it insulated?",
             "data": {
               "window": "Window contacts",
+              "passage_doors": "Passage doors (optional)",
               "volume": "Room volume",
               "window_direction": "Window orientation",
               "room_type": "Room type",
@@ -274,6 +277,7 @@
             },
             "data_description": {
               "window": "One or more contacts. Two or more open at the same time are detected as cross ventilation and learned separately.",
+              "passage_doors": "Contacts from the list above that are mostly opened to walk through, e.g. a balcony door. If only these are open, it counts as ventilation only after 5 minutes; only then is the heating lowered and learned from.",
               "volume": "Floor area × ceiling height, e.g. 16 m² × 2.5 m = 40 m³. Used for heat loss and costs.",
               "window_direction": "Direction the window faces: 0° north, 90° east, 180° south, 270° west.",
               "room_type": "Just a suggestion: pre-fills the daily humidity target when setting up the room, unless you change it yourself.",

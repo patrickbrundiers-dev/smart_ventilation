@@ -23,7 +23,7 @@ class HeatingMixin:
         session = self.session
         if not self.climates or not session or session.get("heating") is not None:
             return
-        if self.current_duration_seconds < HEATING_DELAY_SECONDS:
+        if self.current_duration_seconds < self.session_min_seconds(session, HEATING_DELAY_SECONDS):
             return
 
         saved = {}

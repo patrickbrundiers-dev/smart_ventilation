@@ -1094,3 +1094,132 @@ async def test_repair_issue_for_missing_climate_entity(
     hass.states.async_set("climate.weg", "heat")
     await _tick(hass, freezer, 0.5)
     assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
+
+
+async def _open_close(hass, freezer, entity_id, minutes):
+    hass.states.async_set(entity_id, "on")
+    await hass.async_block_till_done()
+    await _tick(hass, freezer, minutes)
+    hass.states.async_set(entity_id, "off")
+    await hass.async_block_till_done()
+
+
+async def test_passage_door_short_opening_not_counted(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, berlin
+) -> None:
+    """Durchgangstür (z. B. Balkontür): kurzes Durchgehen (1,5 Min.) zählt nicht als Lüftung,
+    ein normales Fenster mit derselben Dauer schon. Ab PASSAGE_MIN_SECONDS (5 Min.) zählt auch die Tür."""
+    freezer.move_to("2026-12-05 10:00:00+01:00")
+    entry = await setup_room(hass, passage_doors=["binary_sensor.fenster_2"])
+    coordinator = hass.data[DOMAIN][entry.entry_id]
+
+    await _open_close(hass, freezer, "binary_sensor.fenster_2", 1.5)
+    assert coordinator.stats["day"]["count"] == 0
+
+    await _open_close(hass, freezer, "binary_sensor.fenster_1", 1.5)
+    assert coordinator.stats["day"]["count"] == 1
+
+    await _open_close(hass, freezer, "binary_sensor.fenster_2", 6)
+    assert coordinator.stats["day"]["count"] == 2
+
+
+async def test_passage_door_with_real_window_counts_normally(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, berlin
+) -> None:
+    """Geht während des Durchgehens zusätzlich ein echtes Fenster auf, gilt wieder die normale
+    Mindestdauer - auch wenn das Fenster vor der Tür wieder zugeht."""
+    freezer.move_to("2026-12-05 10:00:00+01:00")
+    entry = await setup_room(hass, passage_doors=["binary_sensor.fenster_2"])
+    coordinator = hass.data[DOMAIN][entry.entry_id]
+
+    hass.states.async_set("binary_sensor.fenster_2", "on")
+    await hass.async_block_till_done()
+    assert coordinator.session["only_doors"] is True
+    hass.states.async_set("binary_sensor.fenster_1", "on")
+    await hass.async_block_till_done()
+    assert coordinator.session["only_doors"] is False
+    hass.states.async_set("binary_sensor.fenster_1", "off")
+    await hass.async_block_till_done()
+    await _tick(hass, freezer, 1.5)
+    hass.states.async_set("binary_sensor.fenster_2", "off")
+    await hass.async_block_till_done()
+    assert coordinator.stats["day"]["count"] == 1
+
+
+async def test_passage_door_delays_heating(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, berlin
+) -> None:
+    """Heizung wird beim Durchgehen nicht schon nach 1 Minute abgesenkt, sondern erst nach
+    PASSAGE_MIN_SECONDS."""
+    freezer.move_to("2026-12-05 10:00:00+01:00")
+    hvac = async_mock_service(hass, "climate", "set_hvac_mode")
+    _heating_setup(hass)
+    await setup_room(
+        hass, climate_entities=["climate.bad_bt"], passage_doors=["binary_sensor.fenster_1"]
+    )
+    await _open_window(hass, freezer)  # 2 Minuten offen
+    assert not hvac
+    await _tick(hass, freezer, 2)
+    assert not hvac
+    await _tick(hass, freezer, 1.5)
+    assert [(c.data["entity_id"], c.data["hvac_mode"]) for c in hvac] == [("climate.bad_bt", "off")]
+
+
+async def test_passage_doors_ignore_contacts_not_in_window_list(hass: HomeAssistant, berlin) -> None:
+    entry = await setup_room(hass, passage_doors=["binary_sensor.fremd", "binary_sensor.fenster_2"])
+    coordinator = hass.data[DOMAIN][entry.entry_id]
+    assert coordinator.passage_doors == ["binary_sensor.fenster_2"]
+
+
+async def test_finished_notification_only_when_humidity_dropped(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, berlin
+) -> None:
+    """„Lüftung abgeschlossen“ nur, wenn der Feuchteunterschied spürbar gesunken ist - nicht
+    für „2,0 → 2,0 g/m³ (2 % reduziert)“ nach kurzem Türöffnen."""
+    freezer.move_to("2026-12-05 10:00:00+01:00")
+    calls = async_mock_service(hass, "notify", "mobile_app_test")
+    await setup_room(hass)
+
+    def finished():
+        return [c for c in calls if c.data.get("title", "").startswith("Lüftung abgeschlossen")]
+
+    hass.states.async_set("binary_sensor.fenster_1", "on")
+    await hass.async_block_till_done()
+    await _tick(hass, freezer, 3)
+    hass.states.async_set("sensor.innen_ah", 10.3)  # 6,5 -> 6,3 g/m³, nur 3 %
+    hass.states.async_set("binary_sensor.fenster_1", "off")
+    await hass.async_block_till_done()
+    assert finished() == []
+
+    await _tick(hass, freezer, 10)
+    hass.states.async_set("binary_sensor.fenster_1", "on")
+    await hass.async_block_till_done()
+    await _tick(hass, freezer, 3)
+    hass.states.async_set("sensor.innen_ah", 8.0)  # 6,3 -> 4,0 g/m³
+    hass.states.async_set("binary_sensor.fenster_1", "off")
+    await hass.async_block_till_done()
+    assert len(finished()) == 1
+
+
+async def test_passage_door_no_instant_warnings(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, berlin
+) -> None:
+    """Böen-Warnung nicht schon beim kurzen Rausgehen auf den Balkon, sondern erst, wenn die
+    Durchgangstür länger als PASSAGE_MIN_SECONDS offen ist."""
+    freezer.move_to("2026-12-05 10:00:00+01:00")
+    calls = async_mock_service(hass, "notify", "mobile_app_test")
+    hass.states.async_set("sensor.boeen", 70)
+    await setup_room(
+        hass, wind_gust_entity="sensor.boeen", passage_doors=["binary_sensor.fenster_1"]
+    )
+    hass.states.async_set("sensor.boeen", 70)
+
+    def gusts():
+        return [c for c in calls if c.data.get("title", "").startswith("Windböen")]
+
+    hass.states.async_set("binary_sensor.fenster_1", "on")
+    await hass.async_block_till_done()
+    await _tick(hass, freezer, 2)
+    assert gusts() == []
+    await _tick(hass, freezer, 4)
+    assert len(gusts()) == 1

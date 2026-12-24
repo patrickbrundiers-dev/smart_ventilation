@@ -25,6 +25,7 @@
             "data": {
               "name": "Name des Raums",
               "window": "Fensterkontakte",
+              "passage_doors": "Durchgangstüren (optional)",
               "volume": "Raumvolumen",
               "window_direction": "Fensterausrichtung",
               "room_type": "Raumtyp",
@@ -33,6 +34,7 @@
             "data_description": {
               "name": "Erscheint in Nachrichten und als Gerätename, z. B. „Schlafzimmer“.",
               "window": "Ein oder mehrere Kontakte. Sind zwei oder mehr gleichzeitig offen, wird Querlüften erkannt und getrennt gelernt.",
+              "passage_doors": "Kontakte aus der Liste oben, die vor allem zum Durchgehen geöffnet werden, z. B. eine Balkontür. Sind nur diese offen, zählt es erst ab 5 Minuten als Lüftung, erst dann wird die Heizung abgesenkt und daraus gelernt.",
               "volume": "Grundfläche × Deckenhöhe, z. B. 16 m² × 2,5 m = 40 m³. Wird für Wärmeverlust und Kosten verwendet.",
               "window_direction": "Himmelsrichtung, in die das Fenster zeigt: 0° Nord, 90° Ost, 180° Süd, 270° West.",
               "room_type": "Nur ein Vorschlag: passt beim Einrichten das Tagesziel Luftfeuchte automatisch an, sofern es nicht manuell geändert wird.",
@@ -267,6 +269,7 @@
             "description": "Wie groß ist der Raum, welche Fenster gehören dazu und wie gut ist gedämmt?",
             "data": {
               "window": "Fensterkontakte",
+              "passage_doors": "Durchgangstüren (optional)",
               "volume": "Raumvolumen",
               "window_direction": "Fensterausrichtung",
               "room_type": "Raumtyp",
@@ -274,6 +277,7 @@
             },
             "data_description": {
               "window": "Ein oder mehrere Kontakte. Sind zwei oder mehr gleichzeitig offen, wird Querlüften erkannt und getrennt gelernt.",
+              "passage_doors": "Kontakte aus der Liste oben, die vor allem zum Durchgehen geöffnet werden, z. B. eine Balkontür. Sind nur diese offen, zählt es erst ab 5 Minuten als Lüftung, erst dann wird die Heizung abgesenkt und daraus gelernt.",
               "volume": "Grundfläche × Deckenhöhe, z. B. 16 m² × 2,5 m = 40 m³. Wird für Wärmeverlust und Kosten verwendet.",
               "window_direction": "Himmelsrichtung, in die das Fenster zeigt: 0° Nord, 90° Ost, 180° Süd, 270° West.",
               "room_type": "Nur ein Vorschlag: passt beim Einrichten das Tagesziel Luftfeuchte automatisch an, sofern es nicht manuell geändert wird.",

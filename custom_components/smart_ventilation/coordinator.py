@@ -343,6 +343,27 @@ class SmartVentilationCoordinator(RoomExtrasMixin, HistoryMixin, HeatingMixin):
     def open_windows(self):
         return [w for w in self.windows if _is_on(self.hass, w)]
 
+    @property
+    def passage_doors(self):
+        """Kontakte, die eher Durchgangstüren als Lüftungsfenster sind (z. B. Balkontür)."""
+        value = self.data.get(CONF_PASSAGE_DOORS) or []
+        if isinstance(value, str):
+            value = [value]
+        return [d for d in value if d in self.windows]
+
+    def _only_passage_doors_open(self):
+        doors = set(self.passage_doors)
+        open_now = self.open_windows()
+        return bool(doors) and bool(open_now) and all(w in doors for w in open_now)
+
+    def session_min_seconds(self, session=None, default=30):
+        """Mindestdauer, ab der eine Öffnung zählt: bei reinem Durchgehen (nur Durchgangstüren
+        offen) PASSAGE_MIN_SECONDS, sonst `default`."""
+        session = self.session if session is None else session
+        if session and session.get("only_doors"):
+            return max(default, PASSAGE_MIN_SECONDS)
+        return default
+
     def _windows_status(self):
         """Status je einzelnem Fenster (für die Karte, statt nur der zusammengefassten Anzahl) -
         nur bei mehr als einem Fensterkontakt interessant, deshalb bei genau einem leer."""
@@ -599,6 +620,12 @@ class SmartVentilationCoordinator(RoomExtrasMixin, HistoryMixin, HeatingMixin):
                     # synchron dazwischen) eine bereits neu gestartete Session kappen, statt die
                     # ursprüngliche abzuschließen.
                     self.hass.async_create_task(self._finish_session(session=self.session))
+                if (
+                    self.session and self.session.get("only_doors")
+                    and not self._only_passage_doors_open() and open_now
+                ):
+                    self.session["only_doors"] = False
+                    self.hass.async_create_task(self._save())
                 if self.session and len(open_now) >= 2 and not self.session.get("cross"):
                     self.session["cross"] = True
                     self.hass.async_create_task(self._save())
@@ -747,6 +774,9 @@ class SmartVentilationCoordinator(RoomExtrasMixin, HistoryMixin, HeatingMixin):
             "temp_diff": temp_diff,
             "target_reached": False,
             "cross": len(self.open_windows()) >= 2,
+            # Nur Durchgangstüren offen (z. B. Balkontür) - wird False, sobald ein echtes
+            # Fenster dazukommt. Steuert die längere Mindestdauer, siehe session_min_seconds().
+            "only_doors": self._only_passage_doors_open(),
             "notified": False,
             "cool_warned": False,
             "overtime_warned": False,
@@ -1043,6 +1073,9 @@ class SmartVentilationCoordinator(RoomExtrasMixin, HistoryMixin, HeatingMixin):
 
     async def _check_warnings(self):
         name = self.data[CONF_NAME]
+        # Nur Durchgangstür kurz offen (z. B. auf den Balkon gehen): noch nicht warnen.
+        if self.current_duration_seconds < self.session_min_seconds(default=0):
+            return
 
         # Fenster wurde geöffnet, obwohl die Außenluft gerade nicht trockener ist als die
         # Raumluft (siehe _update_recommendation: "Raumluft feucht – Außenluft aktuell nicht
@@ -1515,8 +1548,11 @@ class SmartVentilationCoordinator(RoomExtrasMixin, HistoryMixin, HeatingMixin):
         elapsed = ((ended or dt_util.now()) - session["started"]).total_seconds()
         restored = session.get("restored", False)
 
-        # Kurzes Auf/Zu (< 30 s) zählt nicht; nach Neustart nur plausible Dauer zählen
-        if elapsed >= 30 and not (restored and elapsed > DEFAULT_MAX_SESSION):
+        # Kurzes Auf/Zu (< 30 s, bei Durchgangstüren < PASSAGE_MIN_SECONDS) zählt nicht; nach
+        # Neustart nur plausible Dauer zählen
+        min_count = self.session_min_seconds(session, 30)
+        min_learn = self.session_min_seconds(session, DEFAULT_MIN_SESSION)
+        if elapsed >= min_count and not (restored and elapsed > DEFAULT_MAX_SESSION):
             if restored:
                 # Über einen Neustart hinweg können zwischen dem tatsächlichen Fensterschluss
                 # und diesem Abschluss hier Stunden liegen - die AKTUELLEN Sensorwerte sagen
@@ -1546,7 +1582,7 @@ class SmartVentilationCoordinator(RoomExtrasMixin, HistoryMixin, HeatingMixin):
         self._notify_listeners()
 
         # Über einen Neustart hinweg ist der Feuchteverlauf unbekannt -> nicht lernen
-        if restored or elapsed < DEFAULT_MIN_SESSION or elapsed > DEFAULT_MAX_SESSION:
+        if restored or elapsed < min_learn or elapsed > DEFAULT_MAX_SESSION:
             return
 
         indoor = _float_state(self.hass, self.data[CONF_INDOOR_HUMIDITY])
@@ -1564,17 +1600,20 @@ class SmartVentilationCoordinator(RoomExtrasMixin, HistoryMixin, HeatingMixin):
 
         duration_min = elapsed / 60
         reduction = max(0.0, 1 - (raw_final / initial_diff))
+        # Kaum etwas abgebaut (z. B. Tür nur kurz offen): keine Meldung, gelernt wird trotzdem.
+        notify_result = reduction >= FINISHED_MIN_REDUCTION or raw_final <= DEFAULT_TARGET_DIFF
         status = "Ziel erreicht" if raw_final <= DEFAULT_TARGET_DIFF else "vor Ziel beendet"
-        await self._send(
-            f"Lüftung abgeschlossen: {self.data[CONF_NAME]}",
-            (
-                f"{status}. Dauer: {duration_min:.1f} Minuten. "
-                f"Feuchteunterschied: {initial_diff:.1f} → "
-                f"{raw_final:.1f} g/m³ ({min(reduction, 1) * 100:.0f}% reduziert)."
-            ),
-            f"smart_ventilation_{self.entry.entry_id}_result",
-            category=CAT_FINISHED,
-        )
+        if notify_result:
+            await self._send(
+                f"Lüftung abgeschlossen: {self.data[CONF_NAME]}",
+                (
+                    f"{status}. Dauer: {duration_min:.1f} Minuten. "
+                    f"Feuchteunterschied: {initial_diff:.1f} → "
+                    f"{raw_final:.1f} g/m³ ({min(reduction, 1) * 100:.0f}% reduziert)."
+                ),
+                f"smart_ventilation_{self.entry.entry_id}_result",
+                category=CAT_FINISHED,
+            )
 
         if session.get("learning_blocked") or session.get("rained") or _is_raining(self.hass, self.data[CONF_RAIN]):
             return
