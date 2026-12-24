@@ -146,6 +146,12 @@ Home Assistant **2024.11** oder neuer.
 
 ## Changelog
 
+### Version 2.22.17
+
+- **Durchgangstüren (z. B. Balkontür):** Neue optionale Auswahl unter „Raum & Fenster“. Sind nur solche Kontakte offen, zählt das erst ab 5 Minuten als Lüftung (`PASSAGE_MIN_SECONDS`). Erst dann wird daraus gelernt, die Heizung abgesenkt, „Lüftung abgeschlossen“ gemeldet oder vor Böen, Frost und feuchter Außenluft gewarnt. Geht zusätzlich ein echtes Fenster auf, gilt wieder die normale Mindestdauer. Anlass: Die Küchen-Balkontür wurde vom 14. bis 24.12. 248-mal geöffnet, meist 2–4 Minuten. Das ergab 463 „Lüftungen“ im Dezember, 428 davon „ohne Ziel“, plus Meldungen wie „Lüftung abgeschlossen: Küche – 2,0 → 2,0 g/m³ (2 % reduziert)“ und Böen-Warnungen beim Rausgehen.
+- **Sammel-Erinnerung hält die Abklingzeit ein:** Die Übersicht sperrte bisher je Raum-Kombination. Kam ein Raum dazu oder fiel einer weg (z. B. das Bad nach dem Duschen), ging die Erinnerung sofort wieder raus, am 24.12. viermal in knapp zwei Stunden trotz 180 Minuten Abklingzeit. Jetzt gilt die Abklingzeit je Raum: Eine Erinnerung geht nur raus, wenn ein fälliger Raum in der Abklingzeit noch nicht erinnert wurde, und frühestens 30 Minuten nach der letzten (`COMBINED_MIN_GAP_MINUTES`).
+- **„Lüftung abgeschlossen“ nur bei spürbarem Effekt:** Ist der Feuchteunterschied um weniger als 15 % gesunken und das Ziel nicht erreicht, kommt keine Meldung mehr (`FINISHED_MIN_REDUCTION`). Gelernt wird weiterhin.
+
 ### Version 2.22.16
 
 - **Gewittersensor-Ausfall sperrt nicht mehr tagelang:** Ist der Gewittersensor (z. B. KachelmannWetter bei einer Internetstörung) länger als 30 Minuten nicht verfügbar, entscheidet der Raum nur noch nach dem Regensensor weiter, statt komplett zu sperren. Die Empfehlung endet dann auf „– Gewitterdaten fehlen, Wetter selbst prüfen“, der Reparatur-Hinweis bleibt. Ohne konfigurierten Regensensor bleibt es bei der Sperre (`THUNDERSTORM_UNAVAILABLE_GRACE_MINUTES`). Anlass: Ausfall 21.–28.10.2026, eine Woche lang keine Lüftungsempfehlung in allen Räumen.

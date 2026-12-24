@@ -13,7 +13,7 @@ from .const import (
     ACTION_SKIP, ACTION_SNOOZE, CAT_REMINDER, CAT_REPORT, CO2_ELEVATED, CO2_HIGH,
     CONF_COMBINE, CONF_NOTIFICATION_COOLDOWN, CONF_NOTIFY_SERVICES, CONF_PERSONS,
     DEFAULT_NOTIFICATION_COOLDOWN, DEFAULT_QUIET_END, DEFAULT_QUIET_START, DOMAIN,
-    RAIN_SOON_URGENCY_BOOST, SNOOZE_MINUTES, STORE_KEY, STORE_VERSION,
+    RAIN_SOON_URGENCY_BOOST, SNOOZE_MINUTES, COMBINED_MIN_GAP_MINUTES, STORE_KEY, STORE_VERSION,
 )
 from . import notify_util
 from .const import CONF_WEEKLY_REPORT, REPORT_HOUR, REPORT_WEEKDAY
@@ -271,17 +271,30 @@ class OverviewCoordinator:
         targets = notify_util.targets_for_category(self.data, CAT_REMINDER, self.notify_targets)
         targets = notify_util.filter_targets(self.hass, targets, self.persons)
 
-        # Eigener Sperr-Schlüssel statt des Anzeige-Titels: Bei mehreren fälligen Räumen ist der
-        # Titel bewusst kurz gehalten ("Lüften: 2 Räume", ohne Namen). Als Dedup-Schlüssel wäre
-        # das aber mehrdeutig - zwei völlig unterschiedliche Raum-Kombinationen mit zufällig
-        # derselben Anzahl würden sich gegenseitig blockieren. Die sortierten Raumnamen sind
-        # eindeutig und ändern den sichtbaren Titel nicht.
-        guard_identity = ",".join(sorted(r.data.get("name", "") for r in due))
-        key = notify_util.notification_guard_key(CAT_REMINDER, guard_identity)
-        if not notify_util.reserve_notification(
-            self._notification_guard, key, now, 0 if snooze_over else cooldown
-        ):
-            return
+        # Abklingzeit je Raum statt je Raum-Kombination: Bisher war der Sperr-Schlüssel die
+        # Kombination der fälligen Räume. Kam ein Raum dazu oder fiel einer weg (z. B. das Bad
+        # nach dem Duschen), war das eine "neue" Kombination und die Erinnerung ging sofort
+        # wieder raus - in der Praxis alle 25-45 Minuten statt alle paar Stunden. Jetzt geht
+        # eine Erinnerung nur raus, wenn mindestens ein fälliger Raum in der Abklingzeit noch
+        # nicht erinnert wurde, und frühestens COMBINED_MIN_GAP_MINUTES nach der letzten.
+        room_keys = {
+            notify_util.notification_guard_key(CAT_REMINDER, f"room:{r.data.get('name', '')}")
+            for r in due
+        }
+        if not snooze_over:
+            if self.last_notification_at is not None:
+                since_last = (now - self.last_notification_at).total_seconds()
+                if 0 <= since_last < COMBINED_MIN_GAP_MINUTES * 60:
+                    return
+            fresh = [
+                k for k in room_keys
+                if notify_util.reserve_notification(dict(self._notification_guard), k, now, cooldown)
+            ]
+            if not fresh:
+                return
+        previous_guard = {k: self._notification_guard.get(k) for k in room_keys}
+        for k in room_keys:
+            notify_util.reserve_notification(self._notification_guard, k, now, 0)
         previous_notification_at = self.last_notification_at
         self.last_notification_at = now
         await self._save()
@@ -299,7 +312,11 @@ class OverviewCoordinator:
             ],
         )
         if not sent:
-            notify_util.release_notification(self._notification_guard, key)
+            for k, item in previous_guard.items():
+                if item is None:
+                    notify_util.release_notification(self._notification_guard, k)
+                else:
+                    self._notification_guard[k] = item
             self.last_notification_at = previous_notification_at
             await self._save()
 

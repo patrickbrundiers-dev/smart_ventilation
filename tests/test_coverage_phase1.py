@@ -638,3 +638,59 @@ def test_extras_helpers_and_trace(hass: HomeAssistant):
     card_data = RoomExtrasMixin.trace_for_card(room)
     assert card_data["laeuft"] is False
     assert len(card_data["punkte"]) == 61
+
+
+async def test_overview_combined_reminder_ignores_changing_room_sets(hass: HomeAssistant, freezer):
+    """Wie am 24.12. beim Nutzer: Bad kommt nach dem Duschen dazu und fällt wieder weg. Früher war
+    jede neue Raum-Kombination ein neuer Sperr-Schlüssel und die Sammel-Erinnerung ging alle
+    25-45 Minuten raus. Jetzt nur, wenn ein Raum neu fällig ist, der in der Abklingzeit noch
+    nicht erinnert wurde - und frühestens COMBINED_MIN_GAP_MINUTES nach der letzten."""
+    from homeassistant.util import dt as dt_util
+
+    await hass.config.async_set_time_zone("Europe/Berlin")
+    freezer.move_to("2026-12-24 09:32:00+01:00")
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        entry_id="overview-sets",
+        data={
+            "entry_type": "overview",
+            "notify_services": ["notify.mobile_app_test"],
+            "combine_notifications": True,
+            "notification_cooldown": 180,
+        },
+    )
+    entry.add_to_hass(hass)
+    coordinator = OverviewCoordinator(hass, entry)
+    coordinator._save = AsyncMock()
+    rooms = {name: _room(name) for name in ("Bad", "Leonie", "Schlafzimmer", "Nele")}
+    due = set()
+    for name, room in rooms.items():
+        room.reminder_allowed = MagicMock(side_effect=lambda _now, n=name: n in due)
+    hass.data[DOMAIN] = dict(rooms)
+
+    sent = []
+
+    async def step(when, names):
+        freezer.move_to(when)
+        due.clear()
+        due.update(names)
+        with patch("custom_components.smart_ventilation.overview.notify_util.anyone_home", return_value=True), patch(
+            "custom_components.smart_ventilation.overview.notify_util.in_quiet_hours", return_value=False
+        ), patch(
+            "custom_components.smart_ventilation.overview.notify_util.targets_for_category", return_value=["notify.mobile_app_test"]
+        ), patch(
+            "custom_components.smart_ventilation.overview.notify_util.filter_targets", return_value=["notify.mobile_app_test"]
+        ), patch(
+            "custom_components.smart_ventilation.overview.notify_util.send", new=AsyncMock(return_value=True)
+        ) as send:
+            await coordinator._send_combined()
+            if send.await_count:
+                sent.append(dt_util.now().strftime("%H:%M"))
+
+    await step("2026-12-24 09:32:00+01:00", {"Bad", "Leonie", "Schlafzimmer"})
+    await step("2026-12-24 09:50:00+01:00", {"Bad", "Leonie", "Schlafzimmer", "Nele"})  # neu, aber < 30 Min.
+    await step("2026-12-24 10:06:00+01:00", {"Leonie", "Schlafzimmer"})          # nur weniger
+    await step("2026-12-24 10:31:00+01:00", {"Leonie", "Schlafzimmer", "Nele"})  # Nele neu
+    await step("2026-12-24 11:17:00+01:00", {"Bad", "Leonie", "Schlafzimmer", "Nele"})  # Bad schon erinnert
+    await step("2026-12-24 12:40:00+01:00", {"Bad", "Leonie", "Schlafzimmer", "Nele"})  # Bad nach 3 h wieder
+    assert sent == ["09:32", "10:31", "12:40"]

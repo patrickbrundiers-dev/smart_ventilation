@@ -95,6 +95,11 @@ FORECAST_MAX_RAIN_PROB = 50
 MIN_FORECAST_WIND_FACTOR = 0.3
 RAIN_SOON_COOLDOWN_MINUTES = 30
 RAIN_SOON_URGENCY_BOOST = 2.0
+# Sammel-Erinnerung der Übersicht: frühestens so viele Minuten nach der letzten, auch wenn ein
+# neuer Raum fällig wird.
+COMBINED_MIN_GAP_MINUTES = 30
+# "Lüftung abgeschlossen" nur melden, wenn der Feuchteunterschied spürbar gesunken ist.
+FINISHED_MIN_REDUCTION = 0.15
 
 # Party-Modus
 PARTY_MODE_HOURS = 3
@@ -127,6 +132,11 @@ ACTION_SNOOZE = "SV_SNOOZE_"
 ACTION_SKIP = "SV_SKIP_"
 CONF_CLIMATES = "climate_entities"
 HEATING_DELAY_SECONDS = 60
+# Durchgangstüren (z. B. Balkontür): kurzes Durchgehen ist kein Lüften. Erst ab dieser Dauer
+# zählt eine Öffnung, bei der nur solche Türen offen waren, als Lüftung, wird daraus gelernt und
+# die Heizung abgesenkt.
+CONF_PASSAGE_DOORS = "passage_doors"
+PASSAGE_MIN_SECONDS = 300
 ON_STATES = ("on", "open", "true", "1")
 OFF_STATES = ("off", "closed", "false", "0")
 TARGET_PROGRESS = 0.7
@@ -174,7 +184,7 @@ CONF_ENTRY_TYPE = "entry_type"
 ENTRY_TYPE_ROOM = "room"
 ENTRY_TYPE_OVERVIEW = "overview"
 CONF_COMBINE = "combine_notifications"
-VERSION = "2.22.16"
+VERSION = "2.22.17"
 
 # Adaptive decision / learning
 ADAPTIVE_SCORE_MIN = 20

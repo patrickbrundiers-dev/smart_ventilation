@@ -16,7 +16,7 @@ from .const import (
     CONF_INDOOR_HUMIDITY, CONF_OUTDOOR_HUMIDITY, CONF_INDOOR_RH, CONF_OUTDOOR_RH,
     CONF_INDOOR_TEMP, CONF_OUTDOOR_TEMP,
     CONF_SOLAR_RADIATION, CONF_THUNDERSTORM, CONF_WIND_GUST, CONF_FROST,
-    CONF_WIND_SPEED, CONF_WIND_DIRECTION, CONF_WIND_IS_FROM, CONF_RAIN, CONF_WINDOW,
+    CONF_WIND_SPEED, CONF_WIND_DIRECTION, CONF_WIND_IS_FROM, CONF_RAIN, CONF_WINDOW, CONF_PASSAGE_DOORS,
     CONF_MAX_TEMP_DIFF, CONF_USE_SUN, CONF_MIN_SUN_ELEVATION, CONF_SUN_ENTITY,
     DEFAULT_MAX_TEMP_DIFF, DEFAULT_MIN_SUN_ELEVATION, DEFAULT_SUN_ENTITY,
     DEFAULT_NOTIFICATION_COOLDOWN, CONF_NOTIFY_SERVICE, CONF_NOTIFY_SERVICES,
@@ -227,6 +227,9 @@ def _section_fields(name: str, hass: HomeAssistant, d: dict, with_name: bool) ->
             fields[_req(CONF_NAME, g(CONF_NAME))] = str
         fields.update({
             _req(CONF_WINDOW, _windows(d)): _entity(["binary_sensor", "sensor"], multiple=True),
+            _opt(CONF_PASSAGE_DOORS, g(CONF_PASSAGE_DOORS, [])): _entity(
+                ["binary_sensor", "sensor"], multiple=True
+            ),
             vol.Required(CONF_VOLUME, default=g(CONF_VOLUME, DEFAULT_VOLUME)): _number(1, 2000, 0.1, "m³"),
             vol.Required(CONF_WINDOW_DIRECTION, default=g(CONF_WINDOW_DIRECTION, 180)): _number(0, 359, 1, "°"),
             vol.Required(CONF_ROOM_TYPE, default=g(CONF_ROOM_TYPE, DEFAULT_ROOM_TYPE)): _select(
